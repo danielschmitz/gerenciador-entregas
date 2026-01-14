@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="pt-PT" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dracula Delivery Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Dracula Theme Palette */
+        :root {
+            --dracula-bg: #282a36;
+            --dracula-cur: #44475a;
+            --dracula-fg: #f8f8f2;
+            --dracula-com: #6272a4;
+            --dracula-cya: #8be9fd;
+            --dracula-gre: #50fa7b;
+            --dracula-ora: #ffb86c;
+            --dracula-pin: #ff79c6;
+            --dracula-pur: #bd93f9;
+            --dracula-red: #ff5555;
+            --dracula-yel: #f1fa8c;
+        }
+
+        .dark body { background-color: var(--dracula-bg); color: var(--dracula-fg); }
+        .light body { background-color: #f8f9fa; color: #2d3436; }
+
+        input[type="date"] { min-height: 3rem; }
+        .dark input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+
+        .dracula-card { transition: transform 0.2s ease; }
+        @media (min-width: 768px) { .dracula-card:hover { transform: translateX(4px); } }
+
+        /* Modal Animation */
+        .modal-overlay {
+            backdrop-filter: blur(4px);
+            transition: opacity 0.3s ease;
+        }
+        
+        #deliveryModal.hidden { display: none; }
+        #deliveryModal:not(.hidden) { display: flex; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--dracula-bg); }
+        ::-webkit-scrollbar-thumb { background: var(--dracula-com); border-radius: 10px; }
+    </style>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dracula: {
+                            bg: '#282a36',
+                            cur: '#44475a',
+                            fg: '#f8f8f2',
+                            com: '#6272a4',
+                            cya: '#8be9fd',
+                            gre: '#50fa7b',
+                            ora: '#ffb86c',
+                            pin: '#ff79c6',
+                            pur: '#bd93f9',
+                            red: '#ff5555',
+                            yel: '#f1fa8c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen transition-colors duration-300 font-sans antialiased text-base md:text-lg pb-10">
+
+    <div class="max-w-4xl mx-auto px-4 py-6 md:py-10">
+        <!-- Header -->
+        <header class="flex flex-col gap-6 mb-8 md:mb-12">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl md:text-4xl font-black text-dracula-pur flex items-center gap-2">
+                        <i class="fas fa-box-open"></i> Entregas
+                    </h1>
+                    <p class="text-sm md:text-base text-dracula-com font-medium tracking-wide uppercase">Dracula Tracker</p>
+                </div>
+                <button id="themeToggle" class="w-12 h-12 flex items-center justify-center rounded-2xl bg-dracula-cur text-dracula-yel shadow-lg active:scale-90 transition-transform">
+                    <i class="fas fa-moon text-xl dark:hidden"></i>
+                    <i class="fas fa-sun text-xl hidden dark:block"></i>
+                </button>
+            </div>
+            
+            <!-- Ações do Cabeçalho -->
+            <div class="grid grid-cols-3 gap-2 md:flex md:justify-end md:gap-3">
+                <button onclick="openModal()" class="col-span-1 px-4 py-3 rounded-xl bg-dracula-gre text-dracula-bg text-sm font-black hover:brightness-110 flex items-center justify-center gap-2 transition-all shadow-lg shadow-dracula-gre/10">
+                    <i class="fas fa-plus"></i> <span class="hidden md:inline">NOVO</span>
+                </button>
+                <button onclick="exportData()" class="col-span-1 px-4 py-3 rounded-xl bg-dracula-com text-white text-sm font-bold hover:brightness-110 flex items-center justify-center gap-2 transition-all">
+                    <i class="fas fa-file-export"></i> <span class="hidden md:inline">Exportar</span>
+                </button>
+                <label class="col-span-1 px-4 py-3 rounded-xl bg-dracula-ora text-dracula-bg text-sm font-bold hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer transition-all text-center">
+                    <i class="fas fa-file-import"></i> <span class="hidden md:inline">Importar</span>
+                    <input type="file" id="importInput" class="hidden" accept=".json" onchange="importData(event)">
+                </label>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main>
+            <div class="flex items-center justify-between mb-6 px-2">
+                <h2 class="font-black text-xl md:text-2xl uppercase tracking-tighter">Cronograma</h2>
+                <span id="counter" class="bg-dracula-cur text-dracula-fg px-4 py-1 rounded-full text-[10px] md:text-xs font-bold border border-dracula-com/30 italic">0 itens</span>
+            </div>
+
+            <div id="deliveryList" class="space-y-4">
+                <!-- Cards dinâmicos -->
+            </div>
+
+            <div id="emptyState" class="hidden flex flex-col items-center justify-center py-24 text-dracula-com opacity-30">
+                <i class="fas fa-boxes text-7xl mb-4"></i>
+                <p class="font-bold uppercase tracking-widest text-center">Nenhuma encomenda pendente</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal de Cadastro/Edição -->
+    <div id="deliveryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <!-- Overlay -->
+        <div class="absolute inset-0 bg-black/60 modal-overlay" onclick="closeModal()"></div>
+        
+        <!-- Modal Content -->
+        <div class="relative bg-white dark:bg-dracula-cur w-full max-w-lg rounded-3xl shadow-2xl border border-gray-100 dark:border-dracula-com/20 overflow-hidden transform transition-all">
+            <div class="p-6 md:p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 id="modalTitle" class="text-xl font-bold flex items-center gap-2 text-dracula-pin uppercase tracking-tight">
+                        <i class="fas fa-plus-circle"></i> Novo Registo
+                    </h2>
+                    <button onclick="closeModal()" class="text-dracula-com hover:text-dracula-red transition-colors">
+                        <i class="fas fa-times text-2xl"></i>
+                    </button>
+                </div>
+
+                <form id="deliveryForm" class="space-y-4">
+                    <input type="hidden" id="editIndex" value="-1">
+                    
+                    <div>
+                        <label class="block text-[10px] font-black uppercase mb-1 text-dracula-com ml-1 tracking-widest">Nome do Produto</label>
+                        <input type="text" id="productName" required class="w-full p-4 rounded-xl bg-gray-50 dark:bg-dracula-bg border-2 border-transparent focus:border-dracula-pur outline-none transition-all" placeholder="Ex: Monitor Gamer">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase mb-1 text-dracula-com ml-1 tracking-widest">Cód. Rastreio</label>
+                            <input type="text" id="trackingCode" class="w-full p-4 rounded-xl bg-gray-50 dark:bg-dracula-bg border-2 border-transparent focus:border-dracula-cya outline-none transition-all" placeholder="AA123456789BR">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase mb-1 text-dracula-com ml-1 tracking-widest">Link Rastreio</label>
+                            <input type="url" id="trackingLink" class="w-full p-4 rounded-xl bg-gray-50 dark:bg-dracula-bg border-2 border-transparent focus:border-dracula-cya outline-none transition-all" placeholder="https://...">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase mb-1 text-dracula-com ml-1 tracking-widest">Previsão</label>
+                            <input type="date" id="etaDate" required class="w-full p-4 rounded-xl bg-gray-50 dark:bg-dracula-bg border-2 border-transparent focus:border-dracula-gre outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase mb-1 text-dracula-com ml-1 tracking-widest">Local</label>
+                            <input type="text" id="location" required class="w-full p-4 rounded-xl bg-gray-50 dark:bg-dracula-bg border-2 border-transparent focus:border-dracula-ora outline-none transition-all" placeholder="Casa, Trabalho...">
+                        </div>
+                    </div>
+
+                    <div class="pt-4">
+                        <button type="submit" id="submitBtn" class="w-full py-4 bg-dracula-pur text-white font-black rounded-xl hover:brightness-110 shadow-lg shadow-dracula-pur/20 active:scale-95 transition-all uppercase tracking-widest">
+                            Guardar Encomenda
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div id="notification" class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] md:w-auto transform translate-y-32 opacity-0 transition-all duration-500 z-[60]">
+        <div class="bg-dracula-gre text-dracula-bg px-8 py-4 rounded-2xl shadow-2xl font-black text-center flex items-center justify-center gap-3 border-b-4 border-black/20">
+            <i class="fas fa-check-circle text-xl"></i>
+            <span id="notificationText">Operação concluída!</span>
+        </div>
+    </div>
+
+    <script>
+        let deliveries = JSON.parse(localStorage.getItem('dracula_deliveries_v3')) || [];
+
+        const form = document.getElementById('deliveryForm');
+        const listContainer = document.getElementById('deliveryList');
+        const emptyState = document.getElementById('emptyState');
+        const counter = document.getElementById('counter');
+        const submitBtn = document.getElementById('submitBtn');
+        const editIndexInput = document.getElementById('editIndex');
+        const modal = document.getElementById('deliveryModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const themeToggle = document.getElementById('themeToggle');
+
+        function saveToStorage() {
+            localStorage.setItem('dracula_deliveries_v3', JSON.stringify(deliveries));
+            render();
+        }
+
+        function calculateDaysRemaining(dateString) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const target = new Date(dateString);
+            target.setHours(0, 0, 0, 0);
+            const diffTime = target - today;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        function openModal() {
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+            document.body.style.overflow = 'auto';
+            cancelEditing();
+        }
+
+        function render() {
+            deliveries.sort((a, b) => new Date(a.etaDate) - new Date(b.etaDate));
+            listContainer.innerHTML = '';
+            counter.innerText = `${deliveries.length} ${deliveries.length === 1 ? 'ENCOMENDA' : 'ENCOMENDAS'}`;
+
+            if (deliveries.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                deliveries.forEach((item, index) => {
+                    const days = calculateDaysRemaining(item.etaDate);
+                    let statusColor = 'bg-dracula-gre';
+                    let statusLabel = `${days} d`;
+
+                    if (days < 0) {
+                        statusColor = 'bg-dracula-red';
+                        statusLabel = `${Math.abs(days)}d atraso`;
+                    } else if (days === 0) {
+                        statusColor = 'bg-dracula-yel animate-pulse';
+                        statusLabel = 'HOJE';
+                    } else if (days <= 3) {
+                        statusColor = 'bg-dracula-ora';
+                    }
+
+                    const card = document.createElement('div');
+                    card.className = 'dracula-card bg-white dark:bg-dracula-cur p-5 rounded-2xl shadow-xl border-l-8 border-dracula-pur flex flex-col gap-4 overflow-hidden';
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start gap-3">
+                            <div class="flex-1">
+                                <h3 class="text-lg font-black leading-tight mb-1 truncate">${item.productName}</h3>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-[10px] font-black bg-dracula-bg/5 dark:bg-dracula-bg/40 text-dracula-com px-2 py-0.5 rounded uppercase">${item.location}</span>
+                                    <span class="text-xs text-dracula-com font-medium"><i class="far fa-calendar mr-1"></i> ${new Date(item.etaDate).toLocaleDateString('pt-PT')}</span>
+                                </div>
+                            </div>
+                            <div class="${statusColor} text-dracula-bg px-3 py-1 rounded-full text-[10px] font-black whitespace-nowrap">
+                                ${statusLabel.toUpperCase()}
+                            </div>
+                        </div>
+
+                        ${item.trackingCode ? `
+                        <div class="bg-gray-50 dark:bg-dracula-bg/50 p-3 rounded-xl flex items-center justify-between">
+                            <span class="text-xs font-mono text-dracula-com truncate mr-2">${item.trackingCode}</span>
+                            <button onclick="copyTracking('${item.trackingCode}')" class="text-dracula-pur active:scale-90"><i class="far fa-copy"></i></button>
+                        </div>
+                        ` : ''}
+
+                        <div class="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-gray-100 dark:border-dracula-bg/30">
+                            ${item.trackingLink ? `
+                                <a href="${item.trackingLink}" target="_blank" class="w-10 h-10 flex items-center justify-center rounded-lg bg-dracula-cya/10 text-dracula-cya">
+                                    <i class="fas fa-external-link-alt"></i>
+                                </a>
+                            ` : ''}
+                            <button onclick="startEdit(${index})" class="w-10 h-10 flex items-center justify-center rounded-lg bg-dracula-yel/10 text-dracula-yel">
+                                <i class="fas fa-pencil-alt"></i>
+                            </button>
+                            <button onclick="deleteItem(${index})" class="w-10 h-10 flex items-center justify-center rounded-lg bg-dracula-red/10 text-dracula-red">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    `;
+                    listContainer.appendChild(card);
+                });
+            }
+        }
+
+        function copyTracking(code) {
+            const temp = document.createElement('input');
+            temp.value = code;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            notify('Código copiado!');
+        }
+
+        function notify(text) {
+            const el = document.getElementById('notification');
+            const txt = document.getElementById('notificationText');
+            txt.innerText = text;
+            el.classList.remove('translate-y-32', 'opacity-0');
+            el.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => {
+                el.classList.add('translate-y-32', 'opacity-0');
+                el.classList.remove('translate-y-0', 'opacity-100');
+            }, 2500);
+        }
+
+        form.onsubmit = (e) => {
+            e.preventDefault();
+            const index = parseInt(editIndexInput.value);
+            const newData = {
+                productName: document.getElementById('productName').value,
+                trackingCode: document.getElementById('trackingCode').value,
+                trackingLink: document.getElementById('trackingLink').value,
+                etaDate: document.getElementById('etaDate').value,
+                location: document.getElementById('location').value
+            };
+
+            if (index === -1) {
+                deliveries.push(newData);
+                notify('Guardado!');
+            } else {
+                deliveries[index] = newData;
+                notify('Atualizado!');
+            }
+
+            closeModal();
+            saveToStorage();
+        };
+
+        function deleteItem(index) {
+            if (confirm('Eliminar esta encomenda?')) {
+                deliveries.splice(index, 1);
+                saveToStorage();
+                notify('Removido!');
+            }
+        }
+
+        function startEdit(index) {
+            const item = deliveries[index];
+            document.getElementById('productName').value = item.productName;
+            document.getElementById('trackingCode').value = item.trackingCode;
+            document.getElementById('trackingLink').value = item.trackingLink;
+            document.getElementById('etaDate').value = item.etaDate;
+            document.getElementById('location').value = item.location;
+            
+            editIndexInput.value = index;
+            modalTitle.innerHTML = `<i class="fas fa-edit"></i> Editar Registo`;
+            submitBtn.innerText = 'Atualizar Registo';
+            submitBtn.classList.replace('bg-dracula-pur', 'bg-dracula-gre');
+            submitBtn.classList.add('text-dracula-bg');
+            openModal();
+        }
+
+        function cancelEditing() {
+            form.reset();
+            editIndexInput.value = -1;
+            modalTitle.innerHTML = `<i class="fas fa-plus-circle"></i> Novo Registo`;
+            submitBtn.innerText = 'Guardar Encomenda';
+            submitBtn.classList.replace('bg-dracula-gre', 'bg-dracula-pur');
+            submitBtn.classList.remove('text-dracula-bg');
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(deliveries));
+            const dl = document.createElement('a');
+            dl.setAttribute("href", dataStr);
+            dl.setAttribute("download", `encomendas_dracula_${new Date().getTime()}.json`);
+            dl.click();
+            notify('Backup criado!');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data)) {
+                        deliveries = data;
+                        saveToStorage();
+                        notify('Dados Restaurados!');
+                    }
+                } catch { notify('Erro no ficheiro!'); }
+            };
+            reader.readAsText(file);
+        }
+
+        themeToggle.onclick = () => {
+            const html = document.documentElement;
+            const isDark = html.classList.toggle('dark');
+            html.classList.toggle('light', !isDark);
+            localStorage.setItem('dracula_theme', isDark ? 'dark' : 'light');
+        };
+
+        window.onload = () => {
+            const theme = localStorage.getItem('dracula_theme') || 'dark';
+            document.documentElement.className = theme;
+            render();
+        };
+    </script>
+</body>
+</html>
